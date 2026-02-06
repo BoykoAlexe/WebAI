@@ -119,11 +119,13 @@ def get_login_history(user_id: str) -> List[Dict]:
 
 
 def create_chat(user_id: str, title: str) -> Dict:
+    now = _now_iso()
     chat = {
         "id": str(uuid.uuid4()),
         "user_id": user_id,
         "title": title or "Новый чат",
-        "created_at": _now_iso(),
+        "created_at": now,
+        "updated_at": now,
     }
     _data["chats"].append(chat)
     _save_data(_data)
@@ -131,7 +133,10 @@ def create_chat(user_id: str, title: str) -> Dict:
 
 
 def get_chats(user_id: str) -> List[Dict]:
-    return [chat for chat in _data["chats"] if chat["user_id"] == user_id]
+    chats = [chat for chat in _data["chats"] if chat["user_id"] == user_id]
+    for chat in chats:
+        chat.setdefault("updated_at", chat.get("created_at", _now_iso()))
+    return sorted(chats, key=lambda chat: chat["updated_at"], reverse=True)
 
 
 def get_chat(chat_id: str) -> Dict | None:
@@ -175,6 +180,10 @@ def update_last_user_message(
     if last_msg["role"] == "ai":
         removed_ai = _data["messages"].pop(last_index)
 
+    chat = get_chat(chat_id)
+    if chat:
+        chat["updated_at"] = _now_iso()
+
     _save_data(_data)
     return user_msg, removed_ai
 
@@ -198,6 +207,11 @@ def add_message(chat_id: str, username: str, text: str, role: str) -> Tuple[Dict
         if chat:
             chat["title"] = (text.strip() or "Новый чат")[:60]
             updated_chat = chat
+    else:
+        updated_chat = get_chat(chat_id)
+
+    if updated_chat:
+        updated_chat["updated_at"] = _now_iso()
 
     _data["messages"].append(message)
     _save_data(_data)
